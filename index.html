@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microfone do Painel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;font-family:system-ui,Arial,sans-serif;background:#0f1b2d;color:#fff;text-align:center}
+#mic{width:150px;height:150px;border-radius:50%;border:0;background:#1a56c4;color:#fff;font-size:64px;cursor:pointer;box-shadow:0 0 0 0 rgba(26,86,196,.6)}
+#mic.on{background:#d33;animation:p 1.2s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(221,51,51,.6)}100%{box-shadow:0 0 0 34px rgba(221,51,51,0)}}
+#st{font-size:18px;min-height:24px}
+#tx{width:100%;max-width:520px;min-height:90px;border-radius:12px;border:1px solid #3a4a66;background:#16263d;color:#fff;font-size:18px;padding:12px}
+button.b{border:0;border-radius:10px;padding:12px 22px;font-size:17px;background:#2e9e5b;color:#fff;cursor:pointer}
+button.b:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<button id="mic" type="button" aria-label="Falar">🎤</button>
+<div id="st">Toque no microfone e fale seu pedido</div>
+<textarea id="tx" placeholder="Seu pedido aparece aqui"></textarea>
+<button class="b" id="env" type="button" disabled>Enviar ao painel</button>
+<script>
+var R=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,on=false,fin='',auto=true;
+var mic=document.getElementById('mic'),st=document.getElementById('st'),tx=document.getElementById('tx'),env=document.getElementById('env');
+function msg(t){st.textContent=t}
+function enviar(){
+  var t=tx.value.trim();if(!t)return;
+  try{
+    if(window.opener&&!window.opener.closed){
+      window.opener.postMessage({tipo:'mic',texto:t},'*');
+      msg('Enviado. Pode fechar esta janela.');
+      setTimeout(function(){window.close()},700);return;
+    }
+  }catch(e){}
+  try{navigator.clipboard.writeText(t);msg('Texto copiado. Volte ao painel e use Ctrl+V.')}catch(e){msg('Copie o texto acima e cole no painel.')}
+}
+tx.addEventListener('input',function(){env.disabled=!tx.value.trim()});
+env.onclick=enviar;
+if(!R){msg('Este navegador não tem microfone para voz. Use o Chrome. Você pode digitar abaixo.');mic.disabled=true}
+else{
+  rec=new R();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
+  rec.onstart=function(){on=true;fin='';mic.classList.add('on');msg('Ouvindo... fale agora')};
+  rec.onresult=function(e){
+    var i,p='';
+    for(i=e.resultIndex;i<e.results.length;i++){
+      if(e.results[i].isFinal)fin+=e.results[i][0].transcript;else p+=e.results[i][0].transcript;
+    }
+    tx.value=(fin+p).trim();env.disabled=!tx.value.trim();
+  };
+  rec.onerror=function(e){
+    on=false;mic.classList.remove('on');auto=false;
+    if(e.error==='not-allowed'||e.error==='service-not-allowed')msg('Microfone bloqueado. Clique no cadeado do endereço e permita o microfone.');
+    else if(e.error==='no-speech')msg('Não ouvi nada. Toque no microfone e tente de novo.');
+    else msg('Erro no microfone: '+e.error);
+  };
+  rec.onend=function(){
+    on=false;mic.classList.remove('on');
+    if(tx.value.trim()&&auto){msg('Enviando...');enviar()}
+    auto=true;
+  };
+  mic.onclick=function(){
+    if(on){rec.stop();return}
+    try{rec.start()}catch(e){msg('Tente de novo')}
+  };
+}
+</script>
+</body>
+</html>
