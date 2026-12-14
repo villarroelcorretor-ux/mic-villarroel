@@ -64,6 +64,8 @@ else{
     if(on){rec.stop();return}
     try{rec.start()}catch(e){msg('Tente de novo')}
   };
+  // ?auto=1: ja comeca ouvindo ao abrir (quando parar de falar, envia e fecha sozinha)
+  if(/[?&]auto=1/.test(location.search)){msg('Abrindo o microfone...');setTimeout(function(){try{rec.start()}catch(e){msg('Toque no microfone para falar')}},150)}
 }
 </script>
 </body>
