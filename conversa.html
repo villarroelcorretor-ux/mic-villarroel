@@ -18,6 +18,11 @@ h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
 .bl{width:100%;max-width:520px;border-radius:12px;background:#16263d;padding:10px 12px;font-size:16px;text-align:left;min-height:20px;max-height:28vh;overflow:auto;white-space:pre-wrap}
 .bl b{display:block;font-size:12px;opacity:.6;margin-bottom:4px}
 #fim{border:0;border-radius:10px;padding:10px 20px;font-size:16px;background:#3a4a66;color:#fff;cursor:pointer}
+#tx{width:100%;min-height:64px;border:1px solid #3a5a8a;border-radius:8px;background:#0f1b2d;color:#fff;font:inherit;padding:8px;resize:vertical}
+#cf{display:none;gap:10px;justify-content:center;margin-top:8px}
+#cf button{border:0;border-radius:10px;padding:10px 18px;font-size:16px;color:#fff;cursor:pointer}
+#env{background:#2e9e5b}#nov{background:#3a4a66}
+#bt.cnf{background:#2e9e5b}
 #dica{font-size:13px;opacity:.6;max-width:520px}
 </style>
 </head>
@@ -25,17 +30,17 @@ h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
 <h1>Conversa com a Caca</h1>
 <button id="bt" type="button" aria-label="Começar">🎤</button>
 <div id="st">Toque para começar a conversa</div>
-<div class="bl"><b>Você</b><span id="eu"></span></div>
+<div class="bl"><b>Você</b><span id="eu"></span><textarea id="tx" style="display:none" aria-label="Corrija o que a Caca entendeu"></textarea><div id="cf"><button id="env" type="button">Enviar</button><button id="nov" type="button">Falar de novo</button></div></div>
 <div class="bl"><b>Caca</b><span id="ela"></span></div>
 <button id="fim" type="button">Encerrar</button>
-<div id="dica">Fale e espere: a Caca responde falando e volta a ouvir sozinha. Toque na bolinha enquanto ela fala para interromper. Para parar, diga "encerrar".</div>
+<div id="dica">Fale e espere: o que ela entendeu aparece pra você corrigir, e vai sozinho em 5 segundos se você não mexer. Depois ela responde falando e volta a ouvir. Toque na bolinha enquanto ela fala para interromper. Para parar, diga "encerrar".</div>
 <script>
 (function(){
 var R=window.SpeechRecognition||window.webkitSpeechRecognition,S=window.speechSynthesis;
-var bt=document.getElementById('bt'),st=document.getElementById('st'),eu=document.getElementById('eu'),ela=document.getElementById('ela'),fimB=document.getElementById('fim');
+var bt=document.getElementById('bt'),st=document.getElementById('st'),eu=document.getElementById('eu'),ela=document.getElementById('ela'),fimB=document.getElementById('fim'),tx=document.getElementById('tx'),cf=document.getElementById('cf'),envB=document.getElementById('env'),novB=document.getElementById('nov'),cnt=null,seg=0;
 var est='parado',rec=null,fin='',vazio=0,voz=null,fila=[],tmo=null,ligado=false;
 function dz(t){st.textContent=t}
-function modo(m){est=m;bt.className=m==='ouvindo'?'ouv':m==='pensando'?'pen':m==='falando'?'fal':'';}
+function modo(m){est=m;bt.className=m==='confere'?'cnf':m==='ouvindo'?'ouv':m==='pensando'?'pen':m==='falando'?'fal':'';}
 function painel(){try{return window.opener&&!window.opener.closed?window.opener:null}catch(e){return null}}
 function okOrigem(o){return /^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/.test(o)||o==='https://script.google.com'}
 function escolheVoz(){
@@ -70,10 +75,22 @@ function ouve(){
   try{rec.start()}catch(e){modo('parado');dz('Toque na bolinha para falar')}
 }
 function encerra(diz){
-  ligado=false;try{rec&&rec.abort()}catch(e){}if(S)S.cancel();clearTimeout(tmo);modo('parado');
+  ligado=false;fechaConf();try{rec&&rec.abort()}catch(e){}if(S)S.cancel();clearTimeout(tmo);modo('parado');
   dz(diz||'Conversa encerrada. Toque para começar de novo.');
   var p=painel();if(p)try{p.postMessage({tipo:'convfim'},'*')}catch(e){}
 }
+function fechaConf(){clearInterval(cnt);cnt=null;tx.style.display='none';cf.style.display='none';eu.style.display=''}
+function confere(t){
+  modo('confere');eu.style.display='none';tx.value=t;tx.style.display='block';cf.style.display='flex';seg=5;
+  dz('Confere o texto. Vai em '+seg+'s, toque nele pra corrigir');
+  clearInterval(cnt);cnt=setInterval(function(){if(--seg<=0){enviaConf();return}dz('Confere o texto. Vai em '+seg+'s, toque nele pra corrigir')},1000);
+}
+function paraConta(){if(est==='confere'&&cnt){clearInterval(cnt);cnt=null;dz('Corrija e toque em Enviar')}}
+function enviaConf(){if(est!=='confere')return;var t=tx.value.trim();fechaConf();if(!t){ouve();return}manda(t)}
+tx.addEventListener('focus',paraConta);tx.addEventListener('input',paraConta);tx.addEventListener('pointerdown',paraConta);
+tx.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();enviaConf()}});
+envB.onclick=enviaConf;
+novB.onclick=function(){if(est!=='confere')return;fechaConf();eu.textContent='';ouve()};
 function manda(t){
   var p=painel();if(!p){encerra('O Painel foi fechado. Abra o Painel e toque em conversar de novo.');return}
   if(/^(encerrar|encerra|tchau caca|pode parar|parar conversa|fim da conversa)\.?$/i.test(t.trim())){encerra();return}
@@ -93,7 +110,7 @@ if(R){
   rec.onend=function(){
     if(est!=='ouvindo')return;
     var t=fin.trim()||eu.textContent.trim();
-    if(t&&fin.trim()){vazio=0;manda(t);return}
+    if(t&&fin.trim()){vazio=0;confere(t);return}
     if(++vazio<3&&ligado){setTimeout(ouve,250);return}
     vazio=0;modo('parado');dz('Não ouvi nada. Toque na bolinha quando quiser falar.');
   };
@@ -108,6 +125,7 @@ bt.onclick=function(){
   if(!ligado){ligado=true;vazio=0;if(S){try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;S.speak(u)}catch(e){}}ouve();return}
   if(est==='falando'){S.cancel();fila=[];ouve();return}
   if(est==='ouvindo'){try{rec.stop()}catch(e){}return}
+  if(est==='confere'){enviaConf();return}
   if(est==='parado')ouve();
 };
 fimB.onclick=function(){encerra()};
