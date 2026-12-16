@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conversa com a Caca</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:18px;font-family:system-ui,Arial,sans-serif;background:#0f1b2d;color:#fff;text-align:center}
+h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
+#bt{width:150px;height:150px;border-radius:50%;border:0;background:#1a56c4;color:#fff;font-size:60px;cursor:pointer}
+#bt.ouv{background:#d33;animation:p 1.2s infinite}
+#bt.pen{background:#8a6d2b}
+#bt.fal{background:#2e9e5b;animation:q 1.6s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(221,51,51,.6)}100%{box-shadow:0 0 0 30px rgba(221,51,51,0)}}
+@keyframes q{0%{box-shadow:0 0 0 0 rgba(46,158,91,.6)}100%{box-shadow:0 0 0 30px rgba(46,158,91,0)}}
+#st{font-size:18px;min-height:24px}
+.bl{width:100%;max-width:520px;border-radius:12px;background:#16263d;padding:10px 12px;font-size:16px;text-align:left;min-height:20px;max-height:28vh;overflow:auto;white-space:pre-wrap}
+.bl b{display:block;font-size:12px;opacity:.6;margin-bottom:4px}
+#fim{border:0;border-radius:10px;padding:10px 20px;font-size:16px;background:#3a4a66;color:#fff;cursor:pointer}
+#dica{font-size:13px;opacity:.6;max-width:520px}
+</style>
+</head>
+<body>
+<h1>Conversa com a Caca</h1>
+<button id="bt" type="button" aria-label="Começar">🎤</button>
+<div id="st">Toque para começar a conversa</div>
+<div class="bl"><b>Você</b><span id="eu"></span></div>
+<div class="bl"><b>Caca</b><span id="ela"></span></div>
+<button id="fim" type="button">Encerrar</button>
+<div id="dica">Fale e espere: a Caca responde falando e volta a ouvir sozinha. Toque na bolinha enquanto ela fala para interromper. Para parar, diga "encerrar".</div>
+<script>
+(function(){
+var R=window.SpeechRecognition||window.webkitSpeechRecognition,S=window.speechSynthesis;
+var bt=document.getElementById('bt'),st=document.getElementById('st'),eu=document.getElementById('eu'),ela=document.getElementById('ela'),fimB=document.getElementById('fim');
+var est='parado',rec=null,fin='',vazio=0,voz=null,fila=[],tmo=null,ligado=false;
+function dz(t){st.textContent=t}
+function modo(m){est=m;bt.className=m==='ouvindo'?'ouv':m==='pensando'?'pen':m==='falando'?'fal':'';}
+function painel(){try{return window.opener&&!window.opener.closed?window.opener:null}catch(e){return null}}
+function okOrigem(o){return /^https:\/\/([a-z0-9-]+\.)*googleusercontent\.com$/.test(o)||o==='https://script.google.com'}
+function escolheVoz(){
+  if(!S)return;var v=S.getVoices().filter(function(x){return /^pt[-_]BR/i.test(x.lang)});
+  if(!v.length)v=S.getVoices().filter(function(x){return /^pt/i.test(x.lang)});
+  var pref=[/luciana/i,/francisca/i,/google/i,/natural|online/i];
+  voz=null;for(var i=0;i<pref.length&&!voz;i++)for(var j=0;j<v.length;j++)if(pref[i].test(v[j].name)){voz=v[j];break}
+  if(!voz&&v.length)voz=v[0];
+}
+if(S){escolheVoz();if(S.onvoiceschanged!==undefined)S.onvoiceschanged=escolheVoz}
+function pedacos(t){
+  t=String(t||'').replace(/https?:\/\/\S+/g,'link').replace(/[*_#>`]/g,'').replace(/\s*\n+\s*-?\s*/g,'. ').replace(/\s+/g,' ').trim();
+  var p=t.match(/[^.!?]+[.!?]*/g)||[t],o=[],c='';
+  p.forEach(function(s){if((c+s).length>180&&c){o.push(c);c=s}else c+=s});if(c.trim())o.push(c);return o;
+}
+function fala(t){
+  if(!S){dz('Este navegador não fala. A resposta está escrita abaixo.');ouve();return}
+  S.cancel();fila=pedacos(t);modo('falando');dz('Caca falando... toque para interromper');proxima();
+}
+function proxima(){
+  if(est!=='falando')return;
+  var p=fila.shift();if(!p){ouve();return}
+  var u=new SpeechSynthesisUtterance(p);u.lang='pt-BR';if(voz)u.voice=voz;u.rate=1.05;
+  u.onend=function(){proxima()};u.onerror=function(){if(est==='falando')proxima()};
+  S.speak(u);
+}
+function ouve(){
+  if(!ligado)return;
+  if(!R){modo('parado');dz('Este navegador não tem reconhecimento de voz. No iPhone use o Safari, no PC o Chrome.');return}
+  if(!painel()){modo('parado');dz('O Painel foi fechado. Abra o Painel e toque em conversar de novo.');return}
+  fin='';modo('ouvindo');dz('Ouvindo... pode falar');
+  try{rec.start()}catch(e){modo('parado');dz('Toque na bolinha para falar')}
+}
+function encerra(diz){
+  ligado=false;try{rec&&rec.abort()}catch(e){}if(S)S.cancel();clearTimeout(tmo);modo('parado');
+  dz(diz||'Conversa encerrada. Toque para começar de novo.');
+  var p=painel();if(p)try{p.postMessage({tipo:'convfim'},'*')}catch(e){}
+}
+function manda(t){
+  var p=painel();if(!p){encerra('O Painel foi fechado. Abra o Painel e toque em conversar de novo.');return}
+  if(/^(encerrar|encerra|tchau caca|pode parar|parar conversa|fim da conversa)\.?$/i.test(t.trim())){encerra();return}
+  eu.textContent=t;ela.textContent='';modo('pensando');dz('Caca pensando...');
+  try{p.postMessage({tipo:'conv',texto:t.slice(0,500)},'*')}catch(e){encerra('Não consegui falar com o Painel.');return}
+  clearTimeout(tmo);tmo=setTimeout(function(){if(est==='pensando'){dz('A Caca está demorando. Toque para falar de novo.');modo('parado')}},120000);
+}
+if(R){
+  rec=new R();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=false;
+  rec.onresult=function(e){var p='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)fin+=e.results[i][0].transcript;else p+=e.results[i][0].transcript}eu.textContent=(fin+p).trim()};
+  rec.onerror=function(e){
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){encerra('Microfone bloqueado. Toque no cadeado do endereço e permita o microfone.');return}
+    if(e.error==='no-speech'){fin='';return}
+    if(e.error==='aborted')return;
+    dz('O microfone falhou ('+e.error+'). Toque para falar de novo.');
+  };
+  rec.onend=function(){
+    if(est!=='ouvindo')return;
+    var t=fin.trim()||eu.textContent.trim();
+    if(t&&fin.trim()){vazio=0;manda(t);return}
+    if(++vazio<3&&ligado){setTimeout(ouve,250);return}
+    vazio=0;modo('parado');dz('Não ouvi nada. Toque na bolinha quando quiser falar.');
+  };
+}
+window.addEventListener('message',function(ev){
+  if(!okOrigem(ev.origin))return;var p=painel();if(!p||ev.source!==p)return;
+  var d=ev.data;if(!d||typeof d!=='object')return;
+  if(d.tipo==='fala'&&typeof d.texto==='string'){clearTimeout(tmo);ela.textContent=d.texto.slice(0,3000);if(ligado)fala(d.texto.slice(0,3000))}
+  if(d.tipo==='espera'){dz('A Caca ainda está terminando a resposta anterior...')}
+});
+bt.onclick=function(){
+  if(!ligado){ligado=true;vazio=0;if(S){try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;S.speak(u)}catch(e){}}ouve();return}
+  if(est==='falando'){S.cancel();fila=[];ouve();return}
+  if(est==='ouvindo'){try{rec.stop()}catch(e){}return}
+  if(est==='parado')ouve();
+};
+fimB.onclick=function(){encerra()};
+window.addEventListener('beforeunload',function(){var p=painel();if(p)try{p.postMessage({tipo:'convfim'},'*')}catch(e){}});
+if(!painel())dz('Abra esta janela pelo botão de conversa da Caca no Painel.');
+})();
+</script>
+</body>
+</html>
