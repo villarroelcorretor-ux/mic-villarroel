@@ -36,8 +36,9 @@ h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
 <div class="bl"><b>Você</b><span id="eu"></span><textarea id="tx" style="display:none" aria-label="Corrija o que a Caca entendeu"></textarea><div id="cf"><button id="env" type="button">Enviar</button><button id="nov" type="button">Falar de novo</button></div></div>
 <div class="bl"><b>Caca</b><span id="ela"></span></div>
 <button id="fim" type="button">Encerrar</button>
-<div id="vz"><label for="vs">Voz da Caca</label><select id="vs"><option value="nav">Navegador (feminina)</option><option value="cadu">Piper Cadu (masculina)</option><option value="jeff">Piper Jeff (masculina)</option></select><button id="vo" type="button">Ouvir amostra</button><div id="vzst"></div></div>
+<div id="vz"><label for="vs">Voz da Caca</label><select id="vs"><option value="nav">Navegador (feminina)</option><option value="cadu">Piper Cadu (masculina)</option><option value="jeff">Piper Jeff (masculina)</option><option value="gemini">Gemini (feminina, com limite)</option></select><button id="vo" type="button">Ouvir amostra</button><div id="vzst"></div></div>
 <div id="dica">Fale e espere: o que ela entendeu aparece pra você corrigir, e vai sozinho em 5 segundos se você não mexer. Depois ela responde falando e volta a ouvir. Toque na bolinha enquanto ela fala para interromper. Para parar, diga "encerrar".</div>
+<script>window.addEventListener('error',function(e){var z=document.getElementById('vzst');if(z)z.textContent='Erro na página: '+String(e&&e.message||'desconhecido').slice(0,120)});window.addEventListener('unhandledrejection',function(e){var z=document.getElementById('vzst');if(z&&!z.textContent)z.textContent='Falhou: '+String(e&&e.reason&&e.reason.message||e&&e.reason||'').slice(0,120)});</script>
 <script type="module">
 var HF='https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/pt/pt_BR/';
 var MOD={cadu:'cadu/medium/pt_BR-cadu-medium.onnx',jeff:'jeff/medium/pt_BR-jeff-medium.onnx'};
@@ -101,17 +102,31 @@ function pedacos(t){
 }
 var vs=document.getElementById('vs'),vo=document.getElementById('vo'),vzst=document.getElementById('vzst'),au=new Audio(),AM='Oi Villarroel, separei três clientes quentes pra você ligar hoje.';
 try{vs.value=localStorage.getItem('vozCaca')||'nav'}catch(e){};if(!vs.value)vs.value='nav';
-vs.onchange=function(){try{localStorage.setItem('vozCaca',vs.value)}catch(e){};vzst.textContent=vs.value==='nav'?'':'Na primeira vez essa voz baixa uns 60 MB e fica guardada.'};
-function ehPiper(){return vs.value!=='nav'&&typeof window.piperFala==='function'}
+function avisaVoz(){var p=painel();if(p)try{p.postMessage({tipo:'voz',v:vs.value},'*')}catch(e){}}
+vs.onchange=function(){try{localStorage.setItem('vozCaca',vs.value)}catch(e){};avisaVoz();vzst.textContent=vs.value==='nav'?'':vs.value==='gemini'?'Voz do Google pela sua chave grátis. Tem limite por dia e fala sem o nome dos clientes.':'Na primeira vez essa voz baixa uns 60 MB e fica guardada.'};
+var GP={},gid=0,SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=',dest=0;
+function destrava(){if(dest)return;dest=1;try{au.src=SIL;var q=au.play();if(q&&q.catch)q.catch(function(){dest=0})}catch(e){dest=0}}
+var BL=0;function tocaFalhou(e){BL=1;vzst.textContent='O aparelho bloqueou o som ('+(e&&e.name||'erro')+'). Toque em Ouvir amostra de novo.'}
+function tocaB64(b){return new Promise(function(ok){au.onended=ok;au.onerror=function(){vzst.textContent='Não consegui tocar o áudio.';ok()};au.src='data:audio/wav;base64,'+b;var pr=au.play();if(pr&&pr.catch)pr.catch(function(e){tocaFalhou(e);ok()})})}
+function gemPede(t){return new Promise(function(ok,no){var p=painel();if(!p){no(new Error('abra pelo fone do Painel'));return}var id='g'+(++gid);GP[id]={ok:ok,no:no};setTimeout(function(){if(GP[id]){delete GP[id];no(new Error('demorou demais'))}},45000);try{p.postMessage({tipo:'vozg',id:id,texto:t},'*')}catch(e){delete GP[id];no(e)}})}
+function ehPiper(){return (vs.value==='cadu'||vs.value==='jeff')&&typeof window.piperFala==='function'}
 function piperToca(t){
   return window.piperFala(t,vs.value,function(p){vzst.textContent='Baixando a voz... '+p+'%'}).then(function(b){
-    vzst.textContent='';return new Promise(function(ok){au.onended=ok;au.onerror=ok;au.src=URL.createObjectURL(b);var pr=au.play();if(pr&&pr.catch)pr.catch(ok)})});
+    vzst.textContent='';return new Promise(function(ok){au.onended=ok;au.onerror=ok;au.src=URL.createObjectURL(b);var pr=au.play();if(pr&&pr.catch)pr.catch(function(e){tocaFalhou(e);ok()})})});
 }
 vo.onclick=function(){
-  if(vs.value==='nav'){if(!S)return;S.cancel();var u=new SpeechSynthesisUtterance(AM);u.lang='pt-BR';if(voz)u.voice=voz;u.rate=1.05;S.speak(u);return}
+  if(vs.value==='nav'){if(!S){vzst.textContent='Este navegador não tem voz. No iPhone abra no Safari, no PC no Chrome.';return}
+    if(!voz)escolheVoz();if(S.speaking||S.pending)S.cancel();try{S.resume()}catch(e){}
+    var u=new SpeechSynthesisUtterance(AM),foi=0;u.lang='pt-BR';if(voz)u.voice=voz;u.rate=1.05;
+    u.onstart=function(){foi=1;vzst.textContent='Falando...'};u.onend=function(){vzst.textContent='Pronto'};
+    u.onerror=function(e){foi=1;vzst.textContent='A voz falhou ('+(e&&e.error||'erro')+'). Toque de novo.'};
+    vzst.textContent='Preparando a voz...';S.speak(u);
+    setTimeout(function(){if(!foi)vzst.textContent='Não saiu som. Confira se o iPhone não está no silencioso e o volume, e toque de novo. Se continuar, abra esta página no Safari.'},3500);return}
+  destrava();BL=0;
+  if(vs.value==='gemini'){vo.disabled=true;var g0=Date.now();vzst.textContent='Pedindo a voz ao Gemini...';gemPede(AM).then(function(b){vzst.textContent='';return tocaB64(b)}).then(function(){if(!BL)vzst.textContent='Pronto ('+Math.round((Date.now()-g0)/1000)+'s)';vo.disabled=false}).catch(function(e){vzst.textContent='O Gemini não falou ('+(e&&e.message||e)+').';vo.disabled=false});return}
   if(!ehPiper()){vzst.textContent='A voz ainda está carregando, tenta de novo em instantes.';return}
   vo.disabled=true;var t0=Date.now();vzst.textContent='Preparando a voz...';
-  piperToca(AM).then(function(){vzst.textContent='Pronto ('+Math.round((Date.now()-t0)/1000)+'s)';vo.disabled=false}).catch(function(e){vzst.textContent='Não consegui tocar essa voz ('+(e&&e.message||e)+').';vo.disabled=false});
+  piperToca(AM).then(function(){if(!BL)vzst.textContent='Pronto ('+Math.round((Date.now()-t0)/1000)+'s)';vo.disabled=false}).catch(function(e){vzst.textContent='Não consegui tocar essa voz ('+(e&&e.message||e)+').';vo.disabled=false});
 };
 function fala(t){
   if(ehPiper()){fila=pedacos(t);modo('falando');dz('Caca falando... toque para interromper');proximaP();return}
@@ -180,11 +195,14 @@ if(R){
 window.addEventListener('message',function(ev){
   if(!okOrigem(ev.origin))return;var p=painel();if(!p||ev.source!==p)return;
   var d=ev.data;if(!d||typeof d!=='object')return;
-  if(d.tipo==='fala'&&typeof d.texto==='string'){clearTimeout(tmo);ela.textContent=d.texto.slice(0,3000);if(ligado)fala(d.texto.slice(0,3000))}
+  if(d.tipo==='vozgres'&&GP[d.id]){var g=GP[d.id];delete GP[d.id];if(typeof d.b64==='string'&&d.b64)g.ok(d.b64);else g.no(new Error(String(d.erro||'sem áudio').slice(0,120)));return}
+  if(d.tipo==='fala'&&typeof d.texto==='string'){clearTimeout(tmo);ela.textContent=d.texto.slice(0,3000);if(d.aviso)vzst.textContent='O Gemini não falou ('+String(d.aviso).slice(0,120)+'), usei a voz do navegador.';
+    if(ligado&&typeof d.b64==='string'&&d.b64){modo('falando');dz('Caca falando... toque para interromper');tocaB64(d.b64).then(function(){if(est==='falando')ouve()});return}
+    if(ligado)fala(d.texto.slice(0,3000))}
   if(d.tipo==='espera'){dz('A Caca ainda está terminando a resposta anterior...')}
 });
 bt.onclick=function(){
-  if(!ligado){ligado=true;vazio=0;if(S){try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;S.speak(u)}catch(e){}}ouve();return}
+  if(!ligado){ligado=true;vazio=0;if(S){try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;S.speak(u)}catch(e){}}destrava();ouve();return}
   if(est==='falando'){if(S)S.cancel();try{au.pause()}catch(e){};fila=[];ouve();return}
   if(est==='ouvindo'){try{rec.stop()}catch(e){}return}
   if(est==='confere'){enviaConf();return}
@@ -192,7 +210,7 @@ bt.onclick=function(){
 };
 fimB.onclick=function(){encerra()};
 window.addEventListener('beforeunload',function(){var p=painel();if(p)try{p.postMessage({tipo:'convfim'},'*')}catch(e){}});
-if(!painel())dz('Abra esta janela pelo botão de conversa da Caca no Painel.');
+if(!painel())dz('Abra esta janela pelo botão de conversa da Caca no Painel.');else avisaVoz();
 })();
 </script>
 </body>
