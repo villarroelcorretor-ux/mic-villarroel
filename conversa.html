@@ -36,11 +36,11 @@ h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
 <div class="bl"><b>Você</b><span id="eu"></span><textarea id="tx" style="display:none" aria-label="Corrija o que a Caca entendeu"></textarea><div id="cf"><button id="env" type="button">Enviar</button><button id="nov" type="button">Falar de novo</button></div></div>
 <div class="bl"><b>Caca</b><span id="ela"></span></div>
 <button id="fim" type="button">Encerrar</button>
-<div id="vz"><label for="vs">Voz da Caca</label><select id="vs"><option value="nav">Navegador (feminina)</option><option value="faber">Piper Faber (masculina)</option><option value="cadu">Piper Cadu (masculina)</option><option value="jeff">Piper Jeff (masculina)</option><option value="edresson">Piper Edresson (masculina)</option></select><button id="vo" type="button">Ouvir amostra</button><div id="vzst"></div></div>
+<div id="vz"><label for="vs">Voz da Caca</label><select id="vs"><option value="nav">Navegador (feminina)</option><option value="cadu">Piper Cadu (masculina)</option><option value="jeff">Piper Jeff (masculina)</option></select><button id="vo" type="button">Ouvir amostra</button><div id="vzst"></div></div>
 <div id="dica">Fale e espere: o que ela entendeu aparece pra você corrigir, e vai sozinho em 5 segundos se você não mexer. Depois ela responde falando e volta a ouvir. Toque na bolinha enquanto ela fala para interromper. Para parar, diga "encerrar".</div>
 <script type="module">
 var HF='https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/pt/pt_BR/';
-var MOD={faber:'faber/medium/pt_BR-faber-medium.onnx',cadu:'cadu/medium/pt_BR-cadu-medium.onnx',jeff:'jeff/medium/pt_BR-jeff-medium.onnx',edresson:'edresson/low/pt_BR-edresson-low.onnx'};
+var MOD={cadu:'cadu/medium/pt_BR-cadu-medium.onnx',jeff:'jeff/medium/pt_BR-jeff-medium.onnx'};
 var PH='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
 var ort=null,phon=null,ses={},cfg={};
 async function baixa(url,prog){
@@ -100,7 +100,7 @@ function pedacos(t){
   p.forEach(function(s){if((c+s).length>180&&c){o.push(c);c=s}else c+=s});if(c.trim())o.push(c);return o;
 }
 var vs=document.getElementById('vs'),vo=document.getElementById('vo'),vzst=document.getElementById('vzst'),au=new Audio(),AM='Oi Villarroel, separei três clientes quentes pra você ligar hoje.';
-try{vs.value=localStorage.getItem('vozCaca')||'nav'}catch(e){}
+try{vs.value=localStorage.getItem('vozCaca')||'nav'}catch(e){};if(!vs.value)vs.value='nav';
 vs.onchange=function(){try{localStorage.setItem('vozCaca',vs.value)}catch(e){};vzst.textContent=vs.value==='nav'?'':'Na primeira vez essa voz baixa uns 60 MB e fica guardada.'};
 function ehPiper(){return vs.value!=='nav'&&typeof window.piperFala==='function'}
 function piperToca(t){
