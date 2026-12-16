@@ -23,6 +23,9 @@ h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
 #cf button{border:0;border-radius:10px;padding:10px 18px;font-size:16px;color:#fff;cursor:pointer}
 #env{background:#2e9e5b}#nov{background:#3a4a66}
 #bt.cnf{background:#2e9e5b}
+#vz{width:100%;max-width:520px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:14px}
+#vz select,#vz button{border:0;border-radius:8px;padding:8px 10px;font-size:15px;background:#3a4a66;color:#fff}
+#vzst{width:100%;font-size:13px;opacity:.75;min-height:18px}
 #dica{font-size:13px;opacity:.6;max-width:520px}
 </style>
 </head>
@@ -33,7 +36,47 @@ h1{font-size:18px;margin:0;font-weight:600;opacity:.85}
 <div class="bl"><b>Você</b><span id="eu"></span><textarea id="tx" style="display:none" aria-label="Corrija o que a Caca entendeu"></textarea><div id="cf"><button id="env" type="button">Enviar</button><button id="nov" type="button">Falar de novo</button></div></div>
 <div class="bl"><b>Caca</b><span id="ela"></span></div>
 <button id="fim" type="button">Encerrar</button>
+<div id="vz"><label for="vs">Voz da Caca</label><select id="vs"><option value="nav">Navegador (feminina)</option><option value="faber">Piper Faber (masculina)</option><option value="cadu">Piper Cadu (masculina)</option><option value="jeff">Piper Jeff (masculina)</option><option value="edresson">Piper Edresson (masculina)</option></select><button id="vo" type="button">Ouvir amostra</button><div id="vzst"></div></div>
 <div id="dica">Fale e espere: o que ela entendeu aparece pra você corrigir, e vai sozinho em 5 segundos se você não mexer. Depois ela responde falando e volta a ouvir. Toque na bolinha enquanto ela fala para interromper. Para parar, diga "encerrar".</div>
+<script type="module">
+var HF='https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/pt/pt_BR/';
+var MOD={faber:'faber/medium/pt_BR-faber-medium.onnx',cadu:'cadu/medium/pt_BR-cadu-medium.onnx',jeff:'jeff/medium/pt_BR-jeff-medium.onnx',edresson:'edresson/low/pt_BR-edresson-low.onnx'};
+var PH='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+var ort=null,phon=null,ses={},cfg={};
+async function baixa(url,prog){
+  var c=null;try{c=await caches.open('piper-caca');var r=await c.match(url);if(r)return r}catch(e){}
+  var r2=await fetch(url);if(!r2.ok)throw new Error('download '+r2.status);
+  var tot=+r2.headers.get('content-length')||0,rd=r2.body.getReader(),pd=[],n=0;
+  for(;;){var x=await rd.read();if(x.done)break;pd.push(x.value);n+=x.value.length;if(prog&&tot)prog(Math.round(n*100/tot))}
+  var b=new Blob(pd),resp=new Response(b,{headers:{'content-type':'application/octet-stream'}});
+  try{if(c)await c.put(url,resp.clone())}catch(e){}
+  return resp;
+}
+async function ids(texto,voz){
+  if(!phon)phon=(await import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/dist/piper-DeOu3H9E.js')).createPiperPhonemize;
+  return await new Promise(async function(ok,ko){
+    try{(await phon({print:function(l){ok(JSON.parse(l).phoneme_ids)},printErr:function(l){},
+      locateFile:function(l){return l.endsWith('.wasm')?PH+'.wasm':l.endsWith('.data')?PH+'.data':l}}))
+      .callMain(['-l',voz,'--input',JSON.stringify([{text:texto}]),'--espeak_data','/espeak-ng-data'])}catch(e){ko(e)}
+  });
+}
+function wav(f,sr){var n=f.length,b=new ArrayBuffer(44+n*2),v=new DataView(b);
+  [[0,1179011410],[8,1163280727],[12,544501094],[36,1635017060]].forEach(function(x){v.setUint32(x[0],x[1],true)});
+  v.setUint32(4,36+n*2,true);v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);v.setUint32(40,n*2,true);
+  for(var i=0;i<n;i++){var s=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,s*32767|0,true)}return new Blob([b],{type:'audio/wav'})}
+window.piperFala=async function(texto,voz,prog){
+  if(!MOD[voz])throw new Error('voz');
+  if(!ort){ort=await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/esm/ort.min.js');ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/';ort.env.wasm.numThreads=1}
+  if(!cfg[voz])cfg[voz]=await (await baixa(HF+MOD[voz]+'.json')).json();
+  if(!ses[voz])ses[voz]=await ort.InferenceSession.create(await (await baixa(HF+MOD[voz],prog)).arrayBuffer());
+  var c=cfg[voz],p=await ids(texto,c.espeak.voice),inf=c.inference||{};
+  var ent={input:new ort.Tensor('int64',BigInt64Array.from(p.map(BigInt)),[1,p.length]),input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(p.length)]),[1]),scales:new ort.Tensor('float32',Float32Array.from([inf.noise_scale||0.667,inf.length_scale||1,inf.noise_w||0.8]),[3])};
+  if(c.num_speakers>1)ent.sid=new ort.Tensor('int64',BigInt64Array.from([0n]),[1]);
+  var out=await ses[voz].run(ent);
+  return wav(out.output.data,c.audio.sample_rate);
+};
+window.dispatchEvent(new Event('piperpronto'));
+</script>
 <script>
 (function(){
 var R=window.SpeechRecognition||window.webkitSpeechRecognition,S=window.speechSynthesis;
@@ -56,9 +99,28 @@ function pedacos(t){
   var p=t.match(/[^.!?]+[.!?]*/g)||[t],o=[],c='';
   p.forEach(function(s){if((c+s).length>180&&c){o.push(c);c=s}else c+=s});if(c.trim())o.push(c);return o;
 }
+var vs=document.getElementById('vs'),vo=document.getElementById('vo'),vzst=document.getElementById('vzst'),au=new Audio(),AM='Oi Villarroel, separei três clientes quentes pra você ligar hoje.';
+try{vs.value=localStorage.getItem('vozCaca')||'nav'}catch(e){}
+vs.onchange=function(){try{localStorage.setItem('vozCaca',vs.value)}catch(e){};vzst.textContent=vs.value==='nav'?'':'Na primeira vez essa voz baixa uns 60 MB e fica guardada.'};
+function ehPiper(){return vs.value!=='nav'&&typeof window.piperFala==='function'}
+function piperToca(t){
+  return window.piperFala(t,vs.value,function(p){vzst.textContent='Baixando a voz... '+p+'%'}).then(function(b){
+    vzst.textContent='';return new Promise(function(ok){au.onended=ok;au.onerror=ok;au.src=URL.createObjectURL(b);var pr=au.play();if(pr&&pr.catch)pr.catch(ok)})});
+}
+vo.onclick=function(){
+  if(vs.value==='nav'){if(!S)return;S.cancel();var u=new SpeechSynthesisUtterance(AM);u.lang='pt-BR';if(voz)u.voice=voz;u.rate=1.05;S.speak(u);return}
+  if(!ehPiper()){vzst.textContent='A voz ainda está carregando, tenta de novo em instantes.';return}
+  vo.disabled=true;var t0=Date.now();vzst.textContent='Preparando a voz...';
+  piperToca(AM).then(function(){vzst.textContent='Pronto ('+Math.round((Date.now()-t0)/1000)+'s)';vo.disabled=false}).catch(function(e){vzst.textContent='Não consegui tocar essa voz ('+(e&&e.message||e)+').';vo.disabled=false});
+};
 function fala(t){
+  if(ehPiper()){fila=pedacos(t);modo('falando');dz('Caca falando... toque para interromper');proximaP();return}
   if(!S){dz('Este navegador não fala. A resposta está escrita abaixo.');ouve();return}
   S.cancel();fila=pedacos(t);modo('falando');dz('Caca falando... toque para interromper');proxima();
+}
+function proximaP(){
+  if(est!=='falando')return;var p=fila.shift();if(!p){ouve();return}
+  piperToca(p).then(function(){if(est==='falando')proximaP()}).catch(function(){vzst.textContent='A voz baixada falhou, usando a do navegador.';vs.value='nav';if(est==='falando'){fila.unshift(p);proxima()}});
 }
 function proxima(){
   if(est!=='falando')return;
@@ -75,7 +137,7 @@ function ouve(){
   try{rec.start()}catch(e){modo('parado');dz('Toque na bolinha para falar')}
 }
 function encerra(diz){
-  ligado=false;fechaConf();try{rec&&rec.abort()}catch(e){}if(S)S.cancel();clearTimeout(tmo);modo('parado');
+  ligado=false;fechaConf();try{rec&&rec.abort()}catch(e){}if(S)S.cancel();try{au.pause()}catch(e){};clearTimeout(tmo);modo('parado');
   dz(diz||'Conversa encerrada. Toque para começar de novo.');
   var p=painel();if(p)try{p.postMessage({tipo:'convfim'},'*')}catch(e){}
 }
@@ -123,7 +185,7 @@ window.addEventListener('message',function(ev){
 });
 bt.onclick=function(){
   if(!ligado){ligado=true;vazio=0;if(S){try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;S.speak(u)}catch(e){}}ouve();return}
-  if(est==='falando'){S.cancel();fila=[];ouve();return}
+  if(est==='falando'){if(S)S.cancel();try{au.pause()}catch(e){};fila=[];ouve();return}
   if(est==='ouvindo'){try{rec.stop()}catch(e){}return}
   if(est==='confere'){enviaConf();return}
   if(est==='parado')ouve();
